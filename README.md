@@ -101,7 +101,7 @@ pip install -e ".[dev]"
 uplift run --model t_learner --budget 4000      # 训练 + 评估 + 分配
 uplift compare-models --budget 4000             # 四种模型横向对比
 uplift power --baseline 0.07 --mde 0.03         # 需要多大样本
-python -m pytest                                # 15 passed
+python -m pytest                                # 17 passed
 ```
 
 ## 评测

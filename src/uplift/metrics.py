@@ -9,6 +9,10 @@ from __future__ import annotations
 
 import numpy as np
 
+# np.trapezoid replaced np.trapz in NumPy 2.0. Keep the declared numpy>=1.24
+# floor working instead of silently requiring 2.x at runtime.
+_TRAPEZOID = getattr(np, "trapezoid", None) or np.trapz
+
 
 def qini_curve(y: np.ndarray, t: np.ndarray, score: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Cumulative incremental conversions, ordered by descending score.
@@ -43,13 +47,13 @@ def qini_coefficient(y: np.ndarray, t: np.ndarray, score: np.ndarray) -> float:
     above zero whenever the campaign has any total effect.
     """
     frac, adjusted = qini_curve(y, t, score)
-    model_area = float(np.trapezoid(adjusted, frac))
+    model_area = float(_TRAPEZOID(adjusted, frac))
     total = float(adjusted[-1])
     random_area = 0.5 * total  # diagonal from (0,0) to (1,total)
 
     oracle_score = np.asarray(y) * (2 * np.asarray(t) - 1)
     _, adj_oracle = qini_curve(y, t, oracle_score)
-    oracle_area = float(np.trapezoid(adj_oracle, frac))
+    oracle_area = float(_TRAPEZOID(adj_oracle, frac))
 
     denom = oracle_area - random_area
     if denom == 0:
@@ -60,7 +64,7 @@ def qini_coefficient(y: np.ndarray, t: np.ndarray, score: np.ndarray) -> float:
 def auuc(y: np.ndarray, t: np.ndarray, score: np.ndarray) -> float:
     """Area under the uplift curve, scaled by population size."""
     frac, adjusted = qini_curve(y, t, score)
-    return round(float(np.trapezoid(adjusted, frac)), 4)
+    return round(float(_TRAPEZOID(adjusted, frac)), 4)
 
 
 def uplift_at_k(y: np.ndarray, t: np.ndarray, score: np.ndarray, k: float = 0.1) -> float:

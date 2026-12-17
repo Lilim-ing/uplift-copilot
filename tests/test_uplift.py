@@ -137,3 +137,33 @@ def test_power_and_mde_are_consistent():
 def test_sample_size_rejects_impossible_target():
     with pytest.raises(ValueError):
         sample_size(0.9, 0.2)
+
+
+def test_segment_uplift_scores_compute_treated_minus_control():
+    import pandas as pd
+
+    from uplift.pipeline import segment_uplift_scores
+
+    meta = pd.DataFrame(
+        {
+            "member_level": ["金卡", "金卡", "金卡", "金卡", "银卡", "银卡"],
+            "city_tier": ["一线", "一线", "一线", "一线", "二线", "二线"],
+            "treated": [1, 1, 0, 0, 1, 1],
+            "converted": [1, 0, 0, 0, 1, 0],
+        }
+    )
+    seg = segment_uplift_scores(meta).set_index(["member_level", "city_tier"])["segment_uplift"]
+    assert seg[("金卡", "一线")] == pytest.approx(0.5)
+    assert seg[("银卡", "二线")] == pytest.approx(0.0)  # no control arm -> 0, not NaN
+
+
+def test_pipeline_runs_end_to_end_on_fixtures():
+    from pathlib import Path
+
+    from uplift.pipeline import run
+
+    data = Path(__file__).resolve().parents[1] / "data" / "fixtures"
+    result = run(data, model_kind="t_learner", budget=4000)
+    policies = {row["policy"] for row in result.allocation}
+    assert result.n_rows == 9600
+    assert {"random", "segment_uplift", "uplift_per_yuan"} <= policies

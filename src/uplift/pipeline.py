@@ -6,6 +6,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 from sklearn.model_selection import train_test_split
 
 from .features import build_dataset, split_xy
@@ -34,6 +35,23 @@ class RunResult:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+def segment_uplift_scores(train_meta: pd.DataFrame) -> pd.DataFrame:
+    """Mean historical uplift per (level, tier) on the training split.
+
+    A deliberately dumb benchmark: no per-member parameters, so it cannot
+    overfit a small sample. Written without `groupby.apply(include_groups=...)`
+    so it runs on every pandas >= 2.0, not only >= 2.2.
+    """
+    grouped = (
+        train_meta.groupby(["member_level", "city_tier", "treated"])["converted"]
+        .mean()
+        .unstack("treated")
+        .reindex(columns=[0, 1])
+    )
+    grouped["segment_uplift"] = (grouped[1] - grouped[0]).fillna(0.0)
+    return grouped["segment_uplift"].reset_index()
 
 
 def run(
@@ -80,16 +98,7 @@ def run(
     train_meta = df.loc[X_tr.index, ["member_level", "city_tier"]].copy()
     train_meta["treated"] = t_tr.values
     train_meta["converted"] = y_tr.values
-    seg = (
-        train_meta.groupby(["member_level", "city_tier"])
-        .apply(
-            lambda g: g.loc[g.treated == 1, "converted"].mean()
-            - g.loc[g.treated == 0, "converted"].mean(),
-            include_groups=False,
-        )
-        .rename("segment_uplift")
-        .reset_index()
-    )
+    seg = segment_uplift_scores(train_meta)
     test_meta = df.loc[X_te.index, ["member_level", "city_tier"]].merge(
         seg, on=["member_level", "city_tier"], how="left"
     )
